@@ -5,17 +5,19 @@
   var reduce = w.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var fine = w.matchMedia("(pointer: fine)").matches;
 
-  /* ---------- Loader ---------- */
-  function hideLoader() { var l = d.querySelector(".loader"); if (l) l.classList.add("done"); }
-  if (d.readyState === "complete") hideLoader(); else w.addEventListener("load", hideLoader);
-  setTimeout(hideLoader, 1800);
-  w.addEventListener("pageshow", function (e) { if (e.persisted) { d.body.classList.remove("leaving"); hideLoader(); } });
+  /* ---------- Loader (removed: content paints immediately) ---------- */
+  var ld = d.querySelector(".loader"); if (ld) ld.remove();
 
   /* ---------- Header: scrolled / hide on scroll down ---------- */
   var header = d.querySelector(".site-header"), lastY = 0, backTop = d.querySelector(".back-top");
   var ring = backTop && backTop.querySelector("circle"), ringLen = 2 * Math.PI * 22;
   if (ring) { ring.style.strokeDasharray = ringLen; ring.style.strokeDashoffset = ringLen; }
-  function onScroll() {
+  var maxScroll = 1, ticking = false;
+  function measure() { maxScroll = Math.max(1, d.documentElement.scrollHeight - w.innerHeight); }
+  measure(); w.addEventListener("resize", measure); w.addEventListener("load", measure);
+  function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+  function update() {
+    ticking = false;
     var y = w.scrollY;
     if (header) {
       header.classList.toggle("scrolled", y > 20);
@@ -23,12 +25,11 @@
     }
     if (backTop) {
       backTop.classList.toggle("show", y > 700);
-      var max = d.documentElement.scrollHeight - w.innerHeight;
-      if (ring && max > 0) ring.style.strokeDashoffset = ringLen * (1 - y / max);
+      if (ring) ring.style.strokeDashoffset = ringLen * (1 - Math.min(1, y / maxScroll));
     }
     lastY = y;
   }
-  w.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+  w.addEventListener("scroll", onScroll, { passive: true }); update();
   if (backTop) backTop.addEventListener("click", function () { w.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); });
 
   /* ---------- Mobile menu ---------- */
@@ -179,16 +180,6 @@
       var v = b.getAttribute("data-copy"); if (v.charAt(0) === "#" && d.querySelector(v)) v = d.querySelector(v).innerText.trim();
       (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { showToast("Copied!"); }, function () { showToast("Copy failed"); });
     });
-  });
-
-  /* ---------- Soft page transitions for internal links ---------- */
-  if (!reduce) d.addEventListener("click", function (e) {
-    var a = e.target.closest && e.target.closest("a");
-    if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.target === "_blank" || a.hasAttribute("download")) return;
-    var href = a.getAttribute("href") || "";
-    if (a.origin !== location.origin || href.charAt(0) === "#" || /^(mailto|tel):/.test(href) || (a.pathname === location.pathname && a.hash)) return;
-    e.preventDefault(); d.body.classList.add("leaving");
-    setTimeout(function () { location.href = a.href; }, 260);
   });
 
   /* Year */
